@@ -478,7 +478,7 @@ function modelInfo(raw) {
     ...rateOf(raw),
     config: raw,
   }
-  const tc = raw.thinking_config
+  const tc = raw._desktop ? undefined : raw.thinking_config
   if (tc && typeof tc === "object") {
     m.thinks = tc.enabled != null
     m.alwaysThinks = m.thinks && tc.disabled == null
@@ -534,7 +534,7 @@ function runtimeModel(site, m) {
     limit: { context: m.context ?? 0, output: 0 },
     capabilities: {
       temperature: true,
-      reasoning: !!m.efforts?.length,
+      reasoning: m.thinks ?? !!m.efforts?.length,
       attachment: !!m.images,
       toolcall: true,
       input: { text: true, image: !!m.images, audio: false, video: false, pdf: false },
@@ -1082,7 +1082,10 @@ async function refreshDevice(site, refresh, chat = false) {
   }
   let r
   try {
-    r = await openapi(site, "/api/v1/deviceToken/refresh", { method: "POST", body: { refresh_token: refresh, ...(site.deviceRefreshTarget ? { target: site.deviceRefreshTarget } : {}) } })
+    const body = { refresh_token: refresh }
+    if (site.deviceRefreshTarget) body.target = site.deviceRefreshTarget
+    if (site.refreshWithClient) Object.assign(body, { client_id: site.clientId, redirect_uri: site.redirect })
+    r = await openapi(site, "/api/v1/deviceToken/refresh", { method: "POST", body })
   } catch (e) {
     throw new Error(`${who}: device token refresh request failed: ${e?.message ?? e}`)
   }
@@ -1260,7 +1263,13 @@ export const makePlugin = (site) => async ({ client }) => {
     const key = listingKey(cred)
     let l = listings.get(key)
     if (!l || again) {
-      l = modelInfos(await fetchListing(siteOf(site, cred), cred), siteOf(site, cred))
+      const s = siteOf(site, cred)
+      l = modelInfos(await fetchListing(s, cred), s)
+      if (s.desktop) {
+        const extra = await s.desktop.list(cred)
+        const keys = new Set(l.map(m => m.key))
+        l.push(...extra.filter(m => !keys.has(m.key)).map(modelInfo))
+      }
       listings.set(key, l)
     }
     return l
@@ -1323,6 +1332,10 @@ export const makePlugin = (site) => async ({ client }) => {
       return errorResponse({ status: 400, message: e.message })
     }
     if (!m) return errorResponse({ status: 400, message: `unknown or disabled model "${chat.model}"` })
+    if (m.config._desktop && site.desktop) {
+      try { return await site.desktop.chat({ ...chat, model: m.key }, cred, m.config, init) }
+      catch (e) { return errorResponse({ status: e.status ?? 502, message: e.message }) }
+    }
     const CHAT_URL = siteOf(site, cred).api + CHAT_PATH
     const wire = encodeBody(JSON.stringify(qoderBody(chat, m, site)))
     const headers = {
@@ -1459,7 +1472,7 @@ export const makePlugin = (site) => async ({ client }) => {
           if (!ms.length) return provider.models
           const s = siteOf(site, cred)
           return Object.fromEntries(
-            ms.map((m) => [m.key, runtimeModel(s, { id: m.key, name: m.name, context: m.context, images: m.images, efforts: m.thinks ? m.efforts : [], free: m.free, rate: m.rate, rateWas: m.rateWas })]),
+            ms.map((m) => [m.key, runtimeModel(s, { id: m.key, name: m.name, context: m.context, images: m.images, thinks: m.thinks, efforts: m.thinks ? m.efforts : [], free: m.free, rate: m.rate, rateWas: m.rateWas })]),
           )
         } catch (e) {
           if (process.env.MAGPIE_QWENWORK_DEBUG_MODELS === "1") console.error(`${site.name} model list failed:`, e)

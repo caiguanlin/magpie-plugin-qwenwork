@@ -11,18 +11,25 @@ import assert from 'node:assert/strict'
 import { createHash, generateKeyPairSync } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { QwenWorkAuthPlugin } from './index.mjs'
+import { checkRegions } from './check-regions.mjs'
+import { checkDesktop } from './check-desktop.mjs'
+import { QwenWorkAuthPlugin, QwenWorkIntlAuthPlugin } from './index.mjs'
 import { _internal } from './vendor/qoder.mjs'
 
 const names = ['CLIENT_ID', 'WEB', 'OPENAPI', 'API', 'RSA_PUBLIC_KEY', 'COSY_VERSION']
-const savedEnv = Object.fromEntries(names.map(k => [k, process.env['QWENWORK_' + k]]))
+const envKeys = ['QWENWORK_', 'QWENWORK_INTL_'].flatMap(prefix => names.map(k => prefix + k))
+const savedEnv = Object.fromEntries(envKeys.map(k => [k, process.env[k]]))
 const originalFetch = globalThis.fetch
 const checks = []
 let requests = 0
 // the agent_chat requests the mock saw, decoded
 let agentChats = []
 try {
-  for (const k of names) delete process.env['QWENWORK_' + k]
+  for (const k of envKeys) delete process.env[k]
+  await checkRegions()
+  await checkDesktop()
+  checks.push('Designated models use desktop sessions, isolate credentials, convert tools and fragmented streams, and preserve access errors')
+  checks.push('Both package exports register together and isolate accounts, models, quota and refresh tokens')
   globalThis.fetch = () => { requests++; throw new Error('Unexpected network request') }
   const defaults = await QwenWorkAuthPlugin({ client: {} })
   const defaultLogin = new URL((await defaults.auth.methods[0].authorize()).url)
@@ -39,6 +46,10 @@ try {
     RSA_PUBLIC_KEY: publicKey.export({ type: 'spki', format: 'pem' }), COSY_VERSION: 'fixture-version',
   }
   for (const [k, v] of Object.entries(values)) process.env['QWENWORK_' + k] = v
+  const intlLogin = async () => new URL((await (await QwenWorkIntlAuthPlugin({ client: {} })).auth.methods[0].authorize()).url)
+  assert.equal((await intlLogin()).origin, 'https://gateway.qwenwork.ai')
+  process.env.QWENWORK_INTL_WEB = 'https://intl.example.invalid'
+  assert.equal((await intlLogin()).origin, process.env.QWENWORK_INTL_WEB)
   for (const bad of ['http://web.example.invalid', 'https://user:pass@web.example.invalid', 'https://web.example.invalid/path', 'https://web.example.invalid?x=1']) {
     process.env.QWENWORK_WEB = bad
     await assert.rejects(QwenWorkAuthPlugin({ client: {} }), /QWENWORK_WEB/)
@@ -217,8 +228,8 @@ try {
   console.log(JSON.stringify(report, null, 2))
 } finally {
   globalThis.fetch = originalFetch
-  for (const k of names) {
-    if (savedEnv[k] === undefined) delete process.env['QWENWORK_' + k]
-    else process.env['QWENWORK_' + k] = savedEnv[k]
+  for (const k of envKeys) {
+    if (savedEnv[k] === undefined) delete process.env[k]
+    else process.env[k] = savedEnv[k]
   }
 }

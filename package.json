@@ -1,7 +1,7 @@
 {
   "name": "opencode-qwenwork-auth",
   "version": "0.1.0",
-  "description": "QwenWork (千问办公) as a magpie / OpenCode provider, signing in through QwenWork's own device flow and serving its models over QwenWork's own agent endpoint — with the host's tools riding along.",
+  "description": "QwenWork China and International providers for magpie / OpenCode, with independent device sign-in, account model catalogues, streaming, structured tools and credits.",
   "type": "module",
   "main": "./index.mjs",
   "exports": "./index.mjs",
@@ -20,9 +20,13 @@
     "README.md",
     "README.zh-CN.md",
     "check.mjs",
+    "check-regions.mjs",
+    "check-desktop.mjs",
+    "live-device.mjs",
     "defaults.json",
     "icon.png",
     "index.mjs",
+    "qwenwork-desktop.mjs",
     "vendor"
   ],
   "magpie": {
@@ -30,7 +34,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/harwinvoid/magpie-plugin-qwenwork.git"
+    "url": "git+https://github.com/caiguanlin/magpie-plugin-qwenwork.git"
   },
-  "homepage": "https://github.com/harwinvoid/magpie-plugin-qwenwork"
+  "homepage": "https://github.com/caiguanlin/magpie-plugin-qwenwork"
 }
